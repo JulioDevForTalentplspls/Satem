@@ -326,7 +326,7 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
   async function tick(){
     const l = await leer();
     if(!l){
-      if(++sinSenal === CFG.SIN_SENAL){ log(`Sin datos del sensor hace ${CFG.SIN_SENAL * CFG.MIN_LECTURA} min.`, SD.color); anunciar(SD.nombre + ". " + SD.msg); }
+      if(++sinSenal === CFG.SIN_SENAL){ log(`Sin datos del sensor. Última lectura: ${fmt(ultima)}.`, SD.color); anunciar(SD.nombre + ". " + SD.msg); }
       return pintar();
     }
     if(sinSenal >= CFG.SIN_SENAL){ log("Sensor recuperado. Se reanudan las lecturas.", ESTADOS[0].color); anunciar("Sensor recuperado."); }
@@ -353,6 +353,12 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
   }
 
   // ---------- Interfaz ----------
+  // Tiempo real transcurrido desde la última lectura recibida (antes se contaba por consultas, no por reloj)
+  function minSinSenal(){
+    const m = Math.max(0, Math.round((Date.now() - ultima) / 6e4));
+    return m >= 120 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : m + " min";
+  }
+
   function pintar(){
     const n = Math.round(nivel), sd = sinSenal >= CFG.SIN_SENAL, e = sd ? SD : est, r = ritmo(), rh = porHora(r);
     const box = $("estado");
@@ -362,7 +368,7 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
     $("agua").style.height = n + "%";
     $("medidor").setAttribute("aria-label", `Medidor del nivel del canal: ${n}%`);
     $("estadoTxt").textContent = e.nombre;
-    $("estadoMsg").textContent = sd ? `${e.msg} (sin señal hace ${sinSenal * CFG.MIN_LECTURA} min)` : e.msg;
+    $("estadoMsg").textContent = sd ? `${e.msg} (sin señal hace ${minSinSenal()})` : e.msg;
 
     const sig = ESTADOS[ESTADOS.indexOf(est) + 1], t = [];
     if(!sd && rapida) t.push(`Subida rápida (+${rh} %/h).`);
