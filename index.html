@@ -285,6 +285,7 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
 
   function sembrar(){
     H.length = 0;
+    if(CFG.API_URL){ ultima = 0; sinSenal = CFG.SIN_SENAL; return; } // datos reales: nada inventado, arranca en "Sin datos" hasta recibir una lectura
     for(let i = MAXH; i > 0; i--) H.push({ t: tSim - i * CFG.MIN_LECTURA * 6e4, n: Math.round(20 + (Math.random() - .5) * 3) });
     ultima = tSim;
   }
@@ -320,7 +321,7 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
     else { subeCont = 0; if(ic < ie && n < est.min - 3) return c; }
     return est;
   }
-  const ritmo = () => { const k = Math.min(4, H.length - 1); return (H[H.length - 1].n - H[H.length - 1 - k].n) / k; }; // % por lectura
+  const ritmo = () => { if(H.length < 2) return 0; const k = Math.min(4, H.length - 1); return (H[H.length - 1].n - H[H.length - 1 - k].n) / k; }; // % por lectura
   const porHora = r => Math.round(r * 60 / CFG.MIN_LECTURA);
 
   async function tick(){
@@ -368,15 +369,15 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
     $("agua").style.height = n + "%";
     $("medidor").setAttribute("aria-label", `Medidor del nivel del canal: ${n}%`);
     $("estadoTxt").textContent = e.nombre;
-    $("estadoMsg").textContent = sd ? `${e.msg} (sin señal hace ${minSinSenal()})` : e.msg;
+    $("estadoMsg").textContent = sd ? `${e.msg} (${ultima ? "sin señal hace " + minSinSenal() : "aún no se recibe ninguna lectura"})` : e.msg;
 
     const sig = ESTADOS[ESTADOS.indexOf(est) + 1], t = [];
     if(!sd && rapida) t.push(`Subida rápida (+${rh} %/h).`);
     if(!sd && sig && r >= .3) t.push(`A este ritmo llegará a ${sig.nombre} en ~${Math.max(1, Math.ceil((sig.min - n) / r * CFG.MIN_LECTURA))} min.`);
     $("eta").textContent = t.join(" ");
-    $("lectura").textContent = `≈ ${Math.round(n * CFG.CANAL_CM / 100)} cm de ${CFG.CANAL_CM} cm · Última lectura: ${fmt(ultima)}`;
+    $("lectura").textContent = `≈ ${Math.round(n * CFG.CANAL_CM / 100)} cm de ${CFG.CANAL_CM} cm · Última lectura: ${ultima ? fmt(ultima) : "ninguna"}`;
 
-    $("dMax").textContent = Math.max(...H.map(p => p.n)) + "%";
+    $("dMax").textContent = H.length ? Math.max(...H.map(p => p.n)) + "%" : "–";
     $("dVel").textContent = (rh >= 0 ? "+" : "") + rh + " %/h";
     $("dBat").textContent = Math.round(bat) + "%";
     $("cBat").classList.toggle("warn", bat < CFG.BAT_BAJA);
@@ -408,6 +409,7 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
     if(c.width !== Math.round(W * r)){ c.width = Math.round(W * r); c.height = Math.round(Hh * r); }
     const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, Hh);
     const px = 38, py = 10, w = W - px - 10, h = Hh - py - 24, d = H.slice(-rango);
+    if(d.length < 2) return;
     const X = i => px + i / (d.length - 1) * w, Y = v => py + h - v / 100 * h;
     g.font = "12px sans-serif"; g.textAlign = "right"; g.lineWidth = 1;
     ESTADOS.forEach((e, i) => {
@@ -472,7 +474,7 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
     if(!CFG.API_URL) return;
     try{
       const f = await (await fetch(CFG.API_URL.replace(/limit=\d+/, "limit=" + MAXH), { cache:"no-store", headers:{ apikey: CFG.KEY } })).json();
-      if(Array.isArray(f) && f.length > 1){
+      if(Array.isArray(f) && f.length >= 1){
         H.length = 0;
         f.reverse().forEach(d => H.push({ t: +new Date(d.t), n: Math.round(Math.min(100, d.nivel_cm / CFG.CANAL_CM * 100)) }));
         nivel = H[H.length - 1].n; ultima = H[H.length - 1].t; bat = Number.isFinite(+f[f.length - 1].bateria) ? +f[f.length - 1].bateria : bat;
