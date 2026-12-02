@@ -449,54 +449,73 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
   }
 
   // ---------- Sonidos de clic (estilo Frutiger Aero: gota de agua + brillo de cristal) ----------
-  // Se generan con Web Audio: no hay archivos de audio que descargar. Ajusta SFX.vol (0 a 1) o pon SFX.on = false para silenciarlos.
-  const SFX = { on: true, vol: .55 };
-  let sctx, sbus;
+  // Se generan con Web Audio (sin archivos). Ajusta SFX.vol (0 a 1) o pon SFX.on = false para silenciarlos.
+  // Prueba rápida: abre F12 > Console y escribe  sfxTest()
+  const SFX = { on: true, vol: 1 };
+  let sctx, sbus, sruido;
   function sfxInit(){
-    if(sctx){ if(sctx.state === "suspended") sctx.resume(); return sctx; }
-    const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null;
-    sctx = new AC();
-    const master = sctx.createGain(); master.gain.value = SFX.vol;
-    const dly = sctx.createDelay(.3); dly.delayTime.value = .085;            // eco corto = "aire" de cristal
-    const fb = sctx.createGain(); fb.gain.value = .28;
-    const lp = sctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200;
-    const wet = sctx.createGain(); wet.gain.value = .35;
-    master.connect(sctx.destination);
-    master.connect(dly); dly.connect(lp); lp.connect(fb); fb.connect(dly); lp.connect(wet); wet.connect(sctx.destination);
-    sbus = master;
+    if(!sctx){
+      const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null;
+      sctx = new AC({ latencyHint: "interactive" });
+      const comp = sctx.createDynamicsCompressor();                 // sube el volumen percibido sin saturar
+      comp.connect(sctx.destination);
+      const master = sctx.createGain(); master.gain.value = .9 * SFX.vol; master.connect(comp);
+      const dly = sctx.createDelay(.3); dly.delayTime.value = .085; // eco corto = "aire" de cristal
+      const fb = sctx.createGain(); fb.gain.value = .3;
+      const lp = sctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 6000;
+      const wet = sctx.createGain(); wet.gain.value = .35;
+      master.connect(dly); dly.connect(lp); lp.connect(fb); fb.connect(dly); lp.connect(wet); wet.connect(comp);
+      sruido = sctx.createBuffer(1, Math.ceil(sctx.sampleRate * .03), sctx.sampleRate);   // 30 ms de ruido para el "tic"
+      const d = sruido.getChannelData(0); for(let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      sbus = master;
+    }
+    if(sctx.state === "suspended") sctx.resume().catch(() => {});
     return sctx;
   }
-  function tono(f0, f1, t0, dur, vol){
+  function tono(f0, f1, t0, dur, vol, tipo){
     const o = sctx.createOscillator(), g = sctx.createGain();
-    o.type = "sine"; o.frequency.setValueAtTime(f0, t0);
+    o.type = tipo || "sine"; o.frequency.setValueAtTime(f0, t0);
     if(f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur * .45);
     g.gain.setValueAtTime(.0001, t0);
     g.gain.exponentialRampToValueAtTime(vol, t0 + .006);
     g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
     o.connect(g); g.connect(sbus); o.start(t0); o.stop(t0 + dur + .02);
   }
+  function tic(t0, vol){
+    const n = sctx.createBufferSource(), f = sctx.createBiquadFilter(), g = sctx.createGain();
+    n.buffer = sruido; f.type = "bandpass"; f.frequency.value = 4500; f.Q.value = 1.2;
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + .03);
+    n.connect(f); f.connect(g); g.connect(sbus); n.start(t0);
+  }
+  function reproducir(tipo){
+    const t = sctx.currentTime + .01;
+    if(tipo === "sube"){        // activar / abrir: dos notas ascendentes
+      tic(t, .25); tono(880, 880, t, .30, .32); tono(1318.5, 1318.5, t + .08, .45, .30); tono(2637, 2637, t + .08, .25, .09);
+    } else if(tipo === "baja"){ // desactivar / cerrar: dos notas descendentes
+      tic(t, .25); tono(1318.5, 1318.5, t, .26, .30); tono(880, 880, t + .08, .40, .30); tono(1760, 1760, t + .08, .20, .08);
+    } else {                    // clic normal: "bloop" de gota con destello de cristal
+      tic(t, .30); tono(700, 1500, t, .18, .40); tono(2093, 2093, t + .012, .22, .10); tono(3136, 3136, t + .02, .16, .06);
+    }
+  }
   function sfx(tipo){
     if(!SFX.on) return;
     try{
-      if(!sfxInit()) return;
-      const t = sctx.currentTime + .005;
-      if(tipo === "sube"){        // activar / abrir: dos notas ascendentes
-        tono(880, 880, t, .30, .15); tono(1318.5, 1318.5, t + .07, .45, .14); tono(2637, 2637, t + .07, .22, .04);
-      } else if(tipo === "baja"){ // desactivar / cerrar: dos notas descendentes
-        tono(1318.5, 1318.5, t, .26, .14); tono(880, 880, t + .07, .40, .14); tono(1760, 1760, t + .07, .18, .035);
-      } else {                    // clic normal: "bloop" de gota con destello de cristal
-        tono(520, 1040, t, .17, .20); tono(1568, 1568, t + .012, .20, .05); tono(2349, 2349, t + .02, .14, .03);
-      }
+      const c = sfxInit(); if(!c) return;
+      if(c.state === "running") reproducir(tipo);
+      else c.resume().then(() => reproducir(tipo)).catch(e => console.warn("Audio bloqueado por el navegador", e));
     }catch(e){ console.warn("Sonido de clic no disponible", e); }
   }
-  // En fase de captura: corre antes que los demás eventos, así vemos el estado "de antes" del clic.
-  document.addEventListener("click", e => {
-    const el = e.target.closest("button, a[href], summary");
+  window.sfxTest = () => { sfx(); return sctx ? "estado del audio: " + sctx.state : "sin Web Audio"; };
+  // El audio se prepara en el primer toque (los navegadores lo exigen) y suena en cada clic.
+  ["pointerdown", "keydown", "touchstart"].forEach(ev => document.addEventListener(ev, sfxInit, { capture:true, passive:true }));
+  document.addEventListener("click", e => {          // fase de captura: vemos el estado "de antes" del clic
+    const el = e.target.closest && e.target.closest("button, a[href], summary");
     if(!el || el.disabled) return;
     if(el.tagName === "SUMMARY") return sfx(el.parentElement.open ? "baja" : "sube");
     if(el.id === "bSonido") return sfx(el.getAttribute("aria-pressed") === "true" ? "baja" : "sube");
     sfx();
   }, true);
+  console.info("SATEM: sonidos de clic cargados (v2). Prueba con sfxTest()");
 
   // ---------- Eventos ----------
   $("bSonido").onclick = () => {
