@@ -479,6 +479,7 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
         f.reverse().forEach(d => H.push({ t: +new Date(d.t), n: Math.round(Math.min(100, d.nivel_cm / CFG.CANAL_CM * 100)) }));
         nivel = H[H.length - 1].n; ultima = H[H.length - 1].t; bat = Number.isFinite(+f[f.length - 1].bateria) ? +f[f.length - 1].bateria : bat;
         est = estadoDe(Math.round(nivel));
+        if(Date.now() - ultima <= CFG.SIN_SENAL * CFG.MIN_LECTURA * 6e4) sinSenal = 0; // lectura reciente: no mostrar "Sin datos" al abrir
       }
     }catch(e){ console.warn("Sin historial", e); }
   }
