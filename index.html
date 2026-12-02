@@ -493,6 +493,8 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
       tic(t, .25); tono(880, 880, t, .30, .32); tono(1318.5, 1318.5, t + .08, .45, .30); tono(2637, 2637, t + .08, .25, .09);
     } else if(tipo === "baja"){ // desactivar / cerrar: dos notas descendentes
       tic(t, .25); tono(1318.5, 1318.5, t, .26, .30); tono(880, 880, t + .08, .40, .30); tono(1760, 1760, t + .08, .20, .08);
+    } else if(tipo === "suave"){ // clic en cualquier otra parte de la página: "tink" corto y discreto
+      tic(t, .12); tono(900, 1300, t, .13, .20); tono(2093, 2093, t + .01, .14, .05);
     } else {                    // clic normal: "bloop" de gota con destello de cristal
       tic(t, .30); tono(700, 1500, t, .18, .40); tono(2093, 2093, t + .012, .22, .10); tono(3136, 3136, t + .02, .16, .06);
     }
@@ -510,7 +512,7 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
   ["pointerdown", "keydown", "touchstart"].forEach(ev => document.addEventListener(ev, sfxInit, { capture:true, passive:true }));
   document.addEventListener("click", e => {          // fase de captura: vemos el estado "de antes" del clic
     const el = e.target.closest && e.target.closest("button, a[href], summary");
-    if(!el || el.disabled) return;
+    if(!el || el.disabled) return sfx("suave");   // clic fuera de botones y enlaces
     if(el.tagName === "SUMMARY") return sfx(el.parentElement.open ? "baja" : "sube");
     if(el.id === "bSonido") return sfx(el.getAttribute("aria-pressed") === "true" ? "baja" : "sube");
     sfx();
