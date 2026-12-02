@@ -255,7 +255,9 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
     MIN_LECTURA: 5,    // minutos que representa cada lectura
     SIN_SENAL: 3,      // lecturas perdidas para declarar "sin datos"
     BAT_BAJA: 30,      // % de batería para avisar
-    API_URL: null      // con datos reales: URL que devuelve {"nivel_cm":42,"bateria":87,"t":"2026-12-02T10:00:00Z"}
+    API_URL: "https://satemcc.supabase.co/rest/v1/lecturas?select=nivel_cm,bateria,t&order=t.desc&limit=1", // Supabase: última lectura
+    KEY: "sb_publishable_v5JYVDmIfpTMzjsnSmn3fQ_LbKeJaAx",  // clave pública (anon / publishable) de Supabase, NUNCA la secret/service_role
+    POLL_MS: 10000     // cada cuántos ms se consulta Supabase
   };
   const ESTADOS = [
     { id:"normal",     min:0,  nombre:"Normal",     color:"#1f7a4d", on:"#fff",    msg:"El nivel del canal es seguro.",
@@ -295,8 +297,10 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
   async function leer(){
     if(CFG.API_URL){
       try{
-        const d = await (await fetch(CFG.API_URL, { cache:"no-store" })).json();
+        const d = (await (await fetch(CFG.API_URL, { cache:"no-store", headers:{ apikey: CFG.KEY } })).json())[0];
+        if(!d) return null;
         const cm = Number(d.nivel_cm);
+        if(d.t && Date.now() - new Date(d.t) > CFG.SIN_SENAL * CFG.MIN_LECTURA * 6e4) return null; // lectura vieja = sin señal
         if(!Number.isFinite(cm) || cm < 0 || cm > CFG.CANAL_CM * 1.5) return null;
         return { n: Math.min(100, cm / CFG.CANAL_CM * 100), bat: Number.isFinite(+d.bateria) ? +d.bateria : bat, t: d.t ? +new Date(d.t) : Date.now() };
       }catch(e){ return null; }
@@ -326,7 +330,9 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
       return pintar();
     }
     if(sinSenal >= CFG.SIN_SENAL){ log("Sensor recuperado. Se reanudan las lecturas.", ESTADOS[0].color); anunciar("Sensor recuperado."); }
+    const nueva = !CFG.API_URL || l.t !== ultima;
     sinSenal = 0; nivel = l.n; bat = l.bat; ultima = l.t;
+    if(!nueva) return pintar();
     H.push({ t: l.t, n: Math.round(l.n) }); if(H.length > MAXH) H.shift();
 
     const n = Math.round(nivel), nuevo = evaluar(n);
@@ -455,11 +461,24 @@ footer{position:relative;z-index:1;text-align:center;color:#0c3a2a;font-weight:6
   window.addEventListener("resize", dibujar);
   if(CFG.API_URL) document.querySelector(".sim").hidden = true; // con datos reales no hay simulación
 
+  // ---------- Historial real desde Supabase ----------
+  async function historial(){
+    if(!CFG.API_URL) return;
+    try{
+      const f = await (await fetch(CFG.API_URL.replace(/limit=\d+/, "limit=" + MAXH), { cache:"no-store", headers:{ apikey: CFG.KEY } })).json();
+      if(Array.isArray(f) && f.length > 1){
+        H.length = 0;
+        f.reverse().forEach(d => H.push({ t: +new Date(d.t), n: Math.round(Math.min(100, d.nivel_cm / CFG.CANAL_CM * 100)) }));
+        nivel = H[H.length - 1].n; ultima = H[H.length - 1].t; bat = Number.isFinite(+f[f.length - 1].bateria) ? +f[f.length - 1].bateria : bat;
+        est = estadoDe(Math.round(nivel));
+      }
+    }catch(e){ console.warn("Sin historial", e); }
+  }
+
   // ---------- Inicio ----------
   sembrar();
-  log("Sistema iniciado (simulación). Esperando lecturas del sensor…", ESTADOS[0].color);
-  pintar();
-  setInterval(tick, 1000);
+  log(CFG.API_URL ? "Sistema iniciado. Conectado a Supabase." : "Sistema iniciado (simulación). Esperando lecturas del sensor…", ESTADOS[0].color);
+  historial().then(() => { pintar(); setInterval(tick, CFG.API_URL ? CFG.POLL_MS : 1000); });
   setInterval(() => { if(est.id === "peligro" && sinSenal < CFG.SIN_SENAL) alarma(); }, 3000); // se repite hasta silenciar
 })();
 </script>
